@@ -42,8 +42,8 @@ target-x86: [
 	set ARCH_NAME: "x86"
 	set SISKIN_INSTALL_PREFIX: "$SISKIN_INSTALL/$INSTALL_SUFFIX/x86"
 	#if macOS?   [ fail "It is not possible to make 32bit build on macos" ]
-	;; GCC does not use SSE2 by default for 32 bits, but Box2D would expect it.
-	#if Linux?   [ set CMAKE_ARCH: ["-DCMAKE_C_FLAGS=-m32" "-DBOX2D_DISABLE_SIMD=ON"] ]
+	;; GCC does not use SSE2 by default for 32 bits, but Box2D needs it.
+	#if Linux?   [ set CMAKE_ARCH: {-DCMAKE_C_FLAGS="-m32 -msse2 -mfpmath=sse"} ]
 	#if Windows? [ set CMAKE_ARCH: "-A Win32" ]
 ]
 target-x64: [
