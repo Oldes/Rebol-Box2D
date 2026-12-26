@@ -1,0 +1,195 @@
+#########################################################
+# This file is generated using make-workflow.r3 script! #
+#########################################################
+
+name: Rebol-Box2D CI
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "**.md"
+      - LICENSE*
+      - .gitignore
+      - .gitattributes
+      - .editorconfig
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - "**.md"
+      - LICENSE*
+      - .gitignore
+      - .gitattributes
+      - .editorconfig
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v5
+
+    - name: Install Siskin Builder
+      uses: oldes/install-siskin@latest
+
+    - name: Set Siskin locations
+      shell: bash
+      run: |
+        tee -a "$GITHUB_ENV" <<EOF
+        SISKIN_TEMP=$RUNNER_TEMP/siskin
+        SISKIN_INSTALL=$GITHUB_WORKSPACE/deps
+        REBOL_MODULES_DIR=$GITHUB_WORKSPACE/build
+        EOF
+
+    - name: Cache box2d install
+      id: box2d
+      uses: actions/cache@v5
+      with:
+        path: ${{ env.SISKIN_INSTALL }}
+        key: box2d-${{ runner.os }}-${{ github.job }}-${{ hashFiles('Rebol-Box2D.nest') }}
+
+    - name: "[BUILD] Static Box2D library x64"
+      if: steps.box2d.outputs.cache-hit != 'true'
+      run: ./siskin Rebol-Box2D.nest cmake-box2d-x64
+
+    - name: "[BUILD] Static Box2D library x86"
+      if: steps.box2d.outputs.cache-hit != 'true'
+      run: ./siskin Rebol-Box2D.nest cmake-box2d-x86
+
+    - name: "[BUILD] Static Box2D library arm64"
+      if: steps.box2d.outputs.cache-hit != 'true'
+      run: ./siskin Rebol-Box2D.nest cmake-box2d-arm64
+
+    - name: "[BUILD] Rebol/Box2D extension x64"
+      run: ./siskin Rebol-Box2D.nest -o build/box2d-windows-x64.rebx --msvc box2d-x64.rebx
+
+    - name: "[BUILD] Rebol/Box2D extension x86"
+      run: ./siskin Rebol-Box2D.nest -o build/box2d-windows-x86.rebx --msvc box2d-x86.rebx
+
+    - name: "[BUILD] Rebol/Box2D extension arm64"
+      run: ./siskin Rebol-Box2D.nest -o build/box2d-windows-arm64.rebx --msvc box2d-arm64.rebx
+
+    - name: "[TEST] ci-test.r3 (x64)"
+      run: ./siskin --script ci-test.r3
+
+    - uses: actions/upload-artifact@v6
+      with:
+        name: Rebol-Box2D CI-${{github.run_id}}-windows
+        path: build/*.rebx
+        overwrite: true
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v5
+
+    - name: Install Siskin Builder
+      uses: oldes/install-siskin@latest
+
+    - name: Set Siskin locations
+      shell: bash
+      run: |
+        tee -a "$GITHUB_ENV" <<EOF
+        SISKIN_TEMP=$RUNNER_TEMP/siskin
+        SISKIN_INSTALL=$GITHUB_WORKSPACE/deps
+        REBOL_MODULES_DIR=$GITHUB_WORKSPACE/build
+        EOF
+
+    - name: "[INSTALL] 32bit gcc"
+      run: sudo apt-get update && sudo apt-get install -y gcc-multilib
+
+    - name: Cache box2d install
+      id: box2d
+      uses: actions/cache@v5
+      with:
+        path: ${{ env.SISKIN_INSTALL }}
+        key: box2d-${{ runner.os }}-${{ github.job }}-${{ hashFiles('Rebol-Box2D.nest') }}
+
+    - name: "[BUILD] Static Box2D library x64"
+      if: steps.box2d.outputs.cache-hit != 'true'
+      run: ./siskin Rebol-Box2D.nest cmake-box2d-x64
+
+    - name: "[BUILD] Static Box2D library x86"
+      if: steps.box2d.outputs.cache-hit != 'true'
+      run: ./siskin Rebol-Box2D.nest cmake-box2d-x86
+
+    - name: "[BUILD] Rebol/Box2D extension x64"
+      run: ./siskin Rebol-Box2D.nest -o build/box2d-linux-x64.rebx --gzip box2d-x64.rebx
+
+    - name: "[BUILD] Rebol/Box2D extension x86"
+      run: ./siskin Rebol-Box2D.nest -o build/box2d-linux-x86.rebx --gzip box2d-x86.rebx
+
+    - name: "[TEST] ci-test.r3 (x64)"
+      run: ./siskin --script ci-test.r3
+
+    - uses: actions/upload-artifact@v6
+      with:
+        name: Rebol-Box2D CI-${{github.run_id}}-linux
+        path: build/*.rebx.gz
+        overwrite: true
+
+  macos:
+    if: github.event_name == 'workflow_dispatch' || github.run_attempt > 1
+    runs-on: macos-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v5
+
+    - name: Install Siskin Builder
+      uses: oldes/install-siskin@latest
+      with:
+        arch: aarch64
+
+    - name: Install Siskin Builder (x64)
+      uses: oldes/install-siskin@latest
+      with:
+        arch: x86_64
+        name: siskin-x64
+
+    - name: Set Siskin locations
+      shell: bash
+      run: |
+        tee -a "$GITHUB_ENV" <<EOF
+        SISKIN_TEMP=$RUNNER_TEMP/siskin
+        SISKIN_INSTALL=$GITHUB_WORKSPACE/deps
+        REBOL_MODULES_DIR=$GITHUB_WORKSPACE/build
+        EOF
+
+    - name: Cache box2d install
+      id: box2d
+      uses: actions/cache@v5
+      with:
+        path: ${{ env.SISKIN_INSTALL }}
+        key: box2d-${{ runner.os }}-${{ github.job }}-${{ hashFiles('Rebol-Box2D.nest') }}
+
+    - name: "[BUILD] Static Box2D library x64"
+      if: steps.box2d.outputs.cache-hit != 'true'
+      run: ./siskin Rebol-Box2D.nest cmake-box2d-x64
+
+    - name: "[BUILD] Static Box2D library arm64"
+      if: steps.box2d.outputs.cache-hit != 'true'
+      run: ./siskin Rebol-Box2D.nest cmake-box2d-arm64
+
+    - name: "[BUILD] Rebol/Box2D extension x64"
+      run: ./siskin Rebol-Box2D.nest -o build/box2d-macos-x64.rebx --gzip box2d-x64.rebx
+
+    - name: "[BUILD] Rebol/Box2D extension arm64"
+      run: ./siskin Rebol-Box2D.nest -o build/box2d-macos-arm64.rebx --gzip box2d-arm64.rebx
+
+    - name: "[TEST] ci-test.r3 (x64)"
+      run: ./siskin-x64 --script ci-test.r3
+
+    - name: "[TEST] ci-test.r3 (arm64)"
+      run: ./siskin --script ci-test.r3
+
+    - uses: actions/upload-artifact@v6
+      with:
+        name: Rebol-Box2D CI-${{github.run_id}}-macos
+        path: build/*.rebx.gz
+        overwrite: true
+

@@ -1,0 +1,13 @@
+/*
+!/.gitignore
+!/.github
+!/.editorconfig
+!*.nest
+!*.r3
+!/src
+!/test
+!/README.md
+!/LICENSE
+*/gen-*
+
+test/*.png

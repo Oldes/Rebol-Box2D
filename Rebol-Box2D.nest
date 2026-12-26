@@ -1,0 +1,187 @@
+;-    .-.                                                                       
+;-   /'v'\   SISKIN-Builder project file                                        
+;-  (/uOu\)  https://github.com/Siskin-framework/Builder/                       
+;-===="="=======================================================================
+
+;-      For: https://github.com/Oldes/Rebol-Box2D
+;-------------------------------------------------------------------------------
+needs: [siskin 0.23.0]
+
+github: erincatto/box2d /v3.2.0
+
+version: 0.1.0
+
+compiler: clang
+arch:     x64
+optimize: 2
+
+;define: USE_TRACES
+
+;- options common for all Rebol extensions ----------------------
+#if Windows? [
+	define: TO_WINDOWS
+	define: _CRT_SECURE_NO_WARNINGS
+	set-env CMAKE_GEN: {-G "Visual Studio 17 2022"}
+]
+#if macOS?   [
+	define: TO_OSX
+	define: HAS_BOOL
+	set-env CMAKE_GEN: ""
+]
+#if Linux? [
+	define: TO_LINUX
+	compiler: gcc
+	set-env CMAKE_GEN: ""
+]
+
+define: ENDIAN_LITTLE
+
+target-x86: [
+	;- On linux needs:  sudo apt install gcc-multilib
+	arch: x86
+	set ARCH_NAME: "x86"
+	set SISKIN_INSTALL_PREFIX: "$SISKIN_INSTALL/$INSTALL_SUFFIX/x86"
+	#if macOS?   [ fail "It is not possible to make 32bit build on macos" ]
+	;; GCC does not use SSE2 by default for 32 bits, but Box2D would expect it.
+	#if Linux?   [ set CMAKE_ARCH: ["-DCMAKE_C_FLAGS=-m32" "-DBOX2D_DISABLE_SIMD=ON"] ]
+	#if Windows? [ set CMAKE_ARCH: "-A Win32" ]
+]
+target-x64: [
+	arch: x64
+	set ARCH_NAME: "x64"
+	set SISKIN_INSTALL_PREFIX: "$SISKIN_INSTALL/$INSTALL_SUFFIX/x64"
+	defines: [
+		_FILE_OFFSET_BITS=64
+		__LP64__ ; has long (integer) 64 bits
+	]
+	#if Windows? [ set CMAKE_ARCH: "-A x64" ]
+	#if Posix?   [ set CMAKE_ARCH: ""]
+	#if macOS?   [
+		flags: ["-arch x86_64"]
+		set CMAKE_ARCH: [
+			"-DCMAKE_OSX_SYSROOT=macosx"
+			"-DCMAKE_OSX_ARCHITECTURES=x86_64"
+			"-DCMAKE_OSX_DEPLOYMENT_TARGET=10.13"
+		]
+	]
+]
+target-arm64: [
+	arch: arm64
+	set ARCH_NAME: "arm64"
+	set SISKIN_INSTALL_PREFIX: "$SISKIN_INSTALL/$INSTALL_SUFFIX/arm64"
+	define: _FILE_OFFSET_BITS=64
+	define: __LP64__ ; has long (integer) 64 bits
+	define: __arm64__
+	#if Posix? [
+		#either macOS? [
+			flags: "-target arm64-apple-darwin"
+			set CMAKE_ARCH: [
+				"-DCMAKE_OSX_SYSROOT=macosx"
+				"-DCMAKE_OSX_ARCHITECTURES=arm64"
+				"-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0"
+			]
+		][
+			;- Needs:  sudo apt install gcc-aarch64-linux-gnu
+			set CMAKE_ARCH: [
+				"-DCMAKE_SYSTEM_NAME=Linux"
+				"-DCMAKE_SYSTEM_PROCESSOR=aarch64"
+				"-DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc"
+			]
+		]
+	]
+	#if Windows? [
+		set CMAKE_ARCH: "-A arm64"
+	]
+]
+;----------------------------------------------------------------
+
+
+;----------------------------------------------------------------
+;- extension sources are built out of the Rebol tree -------------
+;; Selects the amalgamated `rebol-extension.h` in the generated header.
+define: REB_EXT
+;; Must match the Box2D library, which is a release build: without it the
+;; inline functions of its headers call b2InternalAssert, which is not there.
+define: NDEBUG
+
+r3-extension: [
+	flags: shared
+	strip: on
+	source: %src/
+	include: %$SISKIN_INSTALL_PREFIX/include/
+	library: %$SISKIN_INSTALL_PREFIX/lib/
+	library: %box2d
+	files: only [
+		%box2d-ext.c         ; Box2d_Init, called by the module body
+		%box2d-handles.c     ; handles and their path accessors
+		%box2d-commands.c    ; one function per command
+		%gen-box2d.c         ; generated entry points and dispatch table
+	]
+	#if macOS? [
+		compiler: clang
+		lflag:  "-dynamiclib"
+		cflag:  "-mmacosx-version-min=10.13"
+		;; Export only the extension entry points.
+		lflag: "-Wl,-exported_symbol,_RX_Init -Wl,-exported_symbol,_RX_Quit -Wl,-exported_symbol,_RX_Call -Wl,-exported_symbol,_RX_Abi"
+		lflag: "-Wl,-dead_strip"
+	]
+	#if Posix? [
+		cflags: [-fPIC -fno-common -pthread]
+		flag: "-fvisibility=hidden"
+		libraries: [%pthread %m]
+	]
+	#if Linux? [
+		lflag: "-Wl,--exclude-libs,ALL"
+		lflag: "-Wl,--gc-sections"
+		lflag: "-Wl,--no-undefined"   ;; fail at link time, not at load time
+	]
+	#if Windows? [
+		upx: on
+	]
+	;- generate the extension header and command table -------------
+	;; Produces %src/gen-box2d.h and %src/gen-box2d.c, and refreshes
+	;; %README.md's reference section.
+	do %make-extension.r3 [%src/box2d.reb --readme]
+]
+
+link-static: [
+	set INSTALL_SUFFIX: "static"
+]
+
+cmake-build: [
+	set CMAKE_COMMON: [
+		"-DCMAKE_BUILD_TYPE=Release"
+		"-DCMAKE_VERBOSE_MAKEFILE=OFF"
+		"-DCMAKE_POSITION_INDEPENDENT_CODE=ON"
+		"-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded"   ;; as clang does by default
+		"-DCMAKE_INSTALL_LIBDIR=lib"
+		"-DBUILD_SHARED_LIBS=OFF"
+		"-DBOX2D_SAMPLES=OFF"
+		"-DBOX2D_UNIT_TESTS=OFF"
+		"-DCMAKE_INSTALL_PREFIX=$SISKIN_INSTALL_PREFIX"
+	;- Above defined based on target
+		"$CMAKE_ARCH"
+	]
+	cmd "cmake --fresh -B $SISKIN_TEMP/box2d-$ARCH_NAME $CMAKE_GEN -S box2d $CMAKE_COMMON"
+	cmd "cmake --build    $SISKIN_TEMP/box2d-$ARCH_NAME --config release -j 8"
+	cmd "cmake --install  $SISKIN_TEMP/box2d-$ARCH_NAME --config release"
+]
+
+eggs: [
+	"Cmake Box2D static - x86"  [ name: %cmake-box2d-x86   :link-static :target-x86   :cmake-build ]
+	"Cmake Box2D static - x64"  [ name: %cmake-box2d-x64   :link-static :target-x64   :cmake-build ]
+	"Cmake Box2D static - arm64"[ name: %cmake-box2d-arm64 :link-static :target-arm64 :cmake-build ]
+
+	"Rebol Box2D extension: x86" [
+		name: %box2d-x86.rebx
+		:link-static :target-x86 :r3-extension
+	]
+	"Rebol Box2D extension: x64" [
+		name: %box2d-x64.rebx
+		:link-static :target-x64 :r3-extension
+	]
+	"Rebol Box2D extension: arm64" [
+		name: %box2d-arm64.rebx
+		:link-static :target-arm64 :r3-extension
+	]
+]
