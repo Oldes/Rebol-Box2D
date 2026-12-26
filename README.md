@@ -1,3 +1,8 @@
+[![rebol-box2d](https://github.com/user-attachments/assets/fd27c817-7397-4209-9fda-b06cd6a2385c)](https://github.com/Oldes/Rebol-Box2D)
+[![Rebol-Box2D CI](https://github.com/Oldes/Rebol-Box2D/actions/workflows/main.yml/badge.svg)](https://github.com/Oldes/Rebol-Box2D/actions/workflows/main.yml)
+[![Gitter](https://badges.gitter.im/rebol3/community.svg)](https://app.gitter.im/#/room/#Rebol3:gitter.im)
+[![Zulip](https://img.shields.io/badge/zulip-join_chat-brightgreen.svg)](https://rebol.zulipchat.com/)
+
 # Rebol/Box2D
 
 [Box2D](https://github.com/erincatto/box2d) (version 3.2) physics extension for [Rebol3](https://github.com/Oldes/Rebol3) (version 3.22.23 and newer).
